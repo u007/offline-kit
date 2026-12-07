@@ -1,0 +1,21 @@
+/* Core entry (no React). The React bindings are at "./react", the server contract at "./server". */
+export { createOfflineKit } from "./kit";
+export type { MutationMap, OfflineKit, OfflineKitConfig, StartResult } from "./kit";
+export { defineCollection, defineMutation } from "./define";
+export type { CollectionDef, MutationDef, MutationView, SendParams, SendResult, VersionedCollectionDef } from "./define";
+export type { CollectionMap, OfflineCollection, OfflineCollections, RowOf } from "./collections";
+export type { OfflineEvent, DiscardedChange, OutboxSnapshot, PendingChange, OfflineStatus, CollectionStatus, PauseReason, StorageEstimate } from "./kit";
+export type { ConflictResolution, HeldConflict, HeldStep } from "./kit";
+export type { ConflictInfo, ConflictReason, RowVersion } from "./conflict";
+export { ConflictError } from "./conflict";
+export { CONFLICT_CODE, conflictFromPayload } from "./conflict-payload";
+export type { ConflictPayload } from "./conflict-payload";
+export { isNetworkFailure, loadOrOffline } from "./network";
+export type { Loaded } from "./network";
+export { newChangeStamp } from "./stamp";
+export type { ChangeStamp } from "./stamp";
+export { registerServiceWorker } from "./service-worker";
+export type { ServiceWorkerOptions } from "./service-worker";
+export { OutboxStorage, classifyStoredValue } from "./outbox-storage";
+export { encryptValue, decryptValue, encryptRecord, decryptRecord, clearCryptoCache } from "./crypto";
+export type { KitNames } from "./registry";

@@ -1,0 +1,12 @@
+allowBuilds:
+  # Denied: its postinstall downloads a PowerSync native core binary from the network. Not needed for WA-SQLite OPFS persistence.
+  "@journeyapps/wa-sqlite": false
+# The TanStack DB, persistence and query-db-collection packages are release candidates or recent releases; the
+# minimum release age rule would otherwise refuse them. Pinned exactly in package.json.
+minimumReleaseAgeExclude:
+  - "@tanstack/browser-db-sqlite-persistence@1.0.0-rc.1.3"
+  - "@tanstack/db-ivm@1.0.0-rc.1.2"
+  - "@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.3"
+  - "@tanstack/db@1.0.0-rc.1.3"
+  - "@tanstack/query-db-collection@1.5.1"
+  - "@tanstack/react-db@1.0.0-rc.1.3"
