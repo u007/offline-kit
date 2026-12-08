@@ -113,7 +113,7 @@ export type OfflineKit<C extends CollectionMap, M extends MutationMap<C>> = {
   start(options: { ownerId: string }): Promise<StartResult>;
   /** Queues one change. `apply` runs now and must change the collections optimistically. The server call runs later. Resolves
    *  when the change is saved in the outbox; rejects (after rolling the optimistic change back and emitting "queue-failed") when
-   *  it cannot be saved. Throws at once when the kit is not running. */
+   *  it cannot be saved. Resolves at once, queueing nothing, when `apply` changes no row. Throws at once when the kit is not running. */
   queueChange<N extends keyof M & string>(name: N, apply: () => void): Promise<void>;
   /** Sends again after the app has signed in following a session expiry (or after an account refusal the app chose to keep).
    *  The change that was held is sent with the same idempotency key. Does nothing when sends are not paused. */
@@ -556,6 +556,12 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
     });
     const inner = tx.mutate(apply);
     const only = inner.mutations[0];
+    // `apply` changed nothing (an update that sets the values the row already has): there is nothing to store or send, and a
+    // commit would never reach the outbox, so the caller would wait forever.
+    if (only === undefined) {
+      tx.rollback();
+      return Promise.resolve();
+    }
     // The base version is what the device last had for the row this change touched. It is informational: it is shown on a
     // held conflict. The send uses the version read at replay time. The metadata object is stored by reference and written to
     // the outbox at commit, so this assignment is in place before commit() below.
