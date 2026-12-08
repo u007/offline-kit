@@ -15,3 +15,17 @@ describe("the conflict payload reader", () => {
     expect(core.conflictFromPayload({ message: "already scanned" })).toBeNull();
   });
 });
+
+describe("the storage and clear entry points", () => {
+  it("exports isQuotaError, which recognises a full device and nothing else", () => {
+    expect(core.isQuotaError(new DOMException("full", "QuotaExceededError"))).toBe(true);
+    expect(core.isQuotaError({ name: "NS_ERROR_DOM_QUOTA_REACHED" })).toBe(true);
+    expect(core.isQuotaError({ code: 22 })).toBe(true);
+    expect(core.isQuotaError(new Error("network down"))).toBe(false);
+    expect(core.isQuotaError(null)).toBe(false);
+  });
+
+  it("exports clearOfflineData as a function that needs no kit", () => {
+    expect(typeof core.clearOfflineData).toBe("function");
+  });
+});

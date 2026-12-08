@@ -19,15 +19,13 @@ import type { MutationDef } from "./define";
 import { createDiscardedList } from "./discarded-list";
 import { errorText } from "./errors";
 import { clearCryptoCache } from "./crypto";
-import { createLoadTimes } from "./collection-times";
-import { createOwnerRecord, decideOwner, validateOwnerId } from "./owner";
+import { decideOwner, validateOwnerId } from "./owner";
 import { browserLocalStorage } from "./local-store";
+import { createLocalStores, localDataRemovals, readCopyRemovals, runRemovals, type LocalStores } from "./local-data";
 import { changeRecordOf, createMutationFns, publishOutbox, toPendingChange, type OfflineEvent, type OutboxContext, type Versioning } from "./outbox";
 import { OutboxStorage } from "./outbox-storage";
 import { OUTBOX_TRANSACTION_PREFIX, pendingRowKeys as pendingRowKeysOf, type OutboxSnapshot } from "./outbox-model";
 import { openOfflinePersistence, type OfflineDatabase } from "./persistence";
-import { createRowVersions } from "./row-versions";
-import { createAccountMemory } from "./remembered-account";
 import { buildRegistry, deriveNames, validateAppId, validateSchemaVersion, type KitNames, type Registry } from "./registry";
 import { createSendGate, isPauseReason, type SendGate } from "./pause";
 import { createRefresher } from "./refresh";
@@ -39,7 +37,7 @@ import { createStore } from "./store";
 import { estimateStorage, requestPersistentStorage, type StorageEstimate } from "./storage-estimate";
 import { queueFailureOf } from "./queue-failure";
 import { planDiscard } from "./discard";
-import { deleteCache, deleteIndexedDb, deleteOpfsEntries, openWipeChannel, type WipeChannel } from "./wipe";
+import { openWipeChannel, type WipeChannel } from "./wipe";
 
 export type { OfflineEvent } from "./outbox";
 export type { DiscardedChange, OutboxSnapshot, PendingChange } from "./outbox-model";
@@ -83,7 +81,7 @@ export type OfflineKitConfig<C extends CollectionMap, M extends MutationMap<C>> 
   onEvent?(event: OfflineEvent): void;
   /** Encrypts the outbox with a key derived from this passphrase. Without it the outbox is plain data on the device. */
   outboxPassphrase?: string;
-  /** How many discarded changes the list keeps. A discard batch larger than this is kept whole. Defaults to 50. */
+  /** How many discarded changes the list keeps for each owner. A discard batch larger than this is kept whole. Defaults to 50. */
   discardedLimit?: number;
   /** Reads a server refusal as a conflict for a versioned collection. Defaults to recognising a ConflictError (or an object
    *  with the conflict payload's code). Return null for any other error: it is then a refusal. */
@@ -145,7 +143,7 @@ export type OfflineKit<C extends CollectionMap, M extends MutationMap<C>> = {
   };
   /** Removes every local store: the outbox, the held conflicts, the discarded list, the persisted collections, the page cache, the
    *  remembered account and the owner record. Call it on a sign-out where nothing is waiting, on tenant switch, and when the user
-   *  has chosen to discard. Call it before the server sign-out. */
+   *  has chosen to discard. Call it before the server sign-out. Without a running kit (a sign-in page), use clearOfflineData(appId). */
   clearLocalData(): Promise<void>;
   /** Tells the other tabs of this origin that the session is gone. Call after the server sign-out succeeds. */
   announceSignedOut(): void;
@@ -193,12 +191,9 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
 
   const status = createStore<OfflineStatus>(initialStatus(registry.collectionNames));
   const snapshot = createStore<OutboxSnapshot>({ pending: [], discarded: [] });
-  const storage = browserLocalStorage();
+  const localStores: LocalStores = createLocalStores(names, browserLocalStorage());
+  const { versions, account, owner, loadTimes } = localStores;
   const discarded = createDiscardedList(discardedLimit);
-  const account = createAccountMemory(storage, names.accountKey);
-  const versions = createRowVersions(storage, names.rowVersionsKey);
-  const owner = createOwnerRecord(storage, names.ownerKey);
-  const loadTimes = createLoadTimes(storage, names.loadedAtKey);
   const holds = createConflictHolds();
   // What the app may see of the held conflicts: nothing until start() has published the session, then the holds.
   // A store of its own, so subscribers are told when the session is published or stopped, not only when a hold changes.
@@ -289,13 +284,15 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
     return wipe;
   };
 
-  const context = (gate: SendGate): OutboxContext => ({
+  const context = (gate: SendGate, ownerId: string): OutboxContext => ({
     mutations: config.mutations,
     registry,
     discarded,
     snapshot,
     emit,
+    ownerId,
     setLastSyncAt: (at) => patchStatus(status, { lastSyncAt: at }),
+    setAccountRefused: (reason) => patchStatus(status, { accountRefused: reason }),
     isSessionExpired: (err) => (config.isSessionExpired ? config.isSessionExpired(err) : false),
     isAccountRefused: (err) => (config.isAccountRefused ? config.isAccountRefused(err) : null),
     onSessionExpired: () => config.onSessionExpired?.(),
@@ -321,7 +318,8 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
     }
     holds.detach();
     closeConflictDatabase();
-    patchStatus(status, { started: false, paused: null, ownerMismatch: null });
+    snapshot.set({ pending: [], discarded: [] });
+    patchStatus(status, { started: false, paused: null, accountRefused: null, ownerMismatch: null });
   }
 
   function closeConflictDatabase(): void {
@@ -350,31 +348,8 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
     }
   }
 
-  /** Runs each removal even when an earlier one fails. The thrown error names each store that was not cleared. */
-  async function runRemovals(steps: Array<[string, () => Promise<void>]>, failurePrefix: string): Promise<void> {
-    const failures: string[] = [];
-    for (const [store, step] of steps) {
-      try {
-        await step();
-      } catch (err) {
-        console.error("could not clear local offline data", { store, error: errorText(err) });
-        failures.push(`${store} (${errorText(err)})`);
-      }
-    }
-    if (failures.length > 0) throw new Error(`${failurePrefix}: ${failures.join("; ")}`);
-  }
-
-  /** The read copy: everything the device keeps from the server. It is never the only copy of a change. */
-  const readCopyRemovals = (): Array<[string, () => Promise<void>]> => [
-    ["offline database file", () => deleteOpfsEntries(names.database)],
-    ["page cache", () => deleteCache(names.pageCache)],
-    ["row versions", async () => versions.clear()],
-    ["remembered account", async () => account.forget()],
-    ["collection load times", async () => loadTimes.clear()],
-  ];
-
   async function removeReadCopy(): Promise<void> {
-    await runRemovals(readCopyRemovals(), "read copy not cleared");
+    await runRemovals(readCopyRemovals(names, localStores), "read copy not cleared");
   }
 
   async function clearReadCopy(): Promise<void> {
@@ -390,7 +365,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
       [
         ["other tabs", async () => wipeChannelOf().post("wipe")],
         ["offline database connection", closeOfflineDatabase],
-        ...readCopyRemovals(),
+        ...readCopyRemovals(names, localStores),
       ],
       "read copy not cleared",
     );
@@ -410,11 +385,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
       [
         ["other tabs", async () => wipeChannelOf().post("wipe")],
         ["offline database connection", closeOfflineDatabase],
-        ["outbox", () => deleteIndexedDb(names.outboxDatabase)],
-        ...readCopyRemovals(),
-        ["held and discarded changes", () => deleteIndexedDb(names.conflictDatabase)],
-        ["owner record", async () => owner.clear()],
-        ["legacy discarded-change list", async () => storage.removeItem(names.discardedKey)],
+        ...localDataRemovals(names, localStores),
       ],
       "local data not cleared",
     );
@@ -457,6 +428,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
   }
 
   async function startSync(ownerId: string): Promise<StartResult> {
+    patchStatus(status, { accountRefused: null });
     try {
       const outbox = new OutboxStorage(names.outboxDatabase, config.outboxPassphrase);
       const conflicts = await openConflictDatabase(names.conflictDatabase);
@@ -471,7 +443,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
       offlineDatabase = persisted.database;
       const gate = createSendGate((state) => patchStatus(status, { paused: isPauseReason(state) ? state : null }));
       gate.close("starting");
-      const ctx = context(gate);
+      const ctx = context(gate, ownerId);
       const collections = await createOfflineCollections(
         config.collections,
         {
@@ -515,6 +487,8 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
         // Held until discardWaiting() or a sign-out: the session exists for the discard, but nothing is sent or exposed.
         session = current;
         const mismatch = { waiting: decision.waiting, conflicts: decision.conflicts };
+        // Only this owner's discarded changes: the other owner's waiting changes stay hidden until the decision.
+        snapshot.set({ pending: [], discarded: discarded.readFor(ownerId) });
         patchStatus(status, { ownerMismatch: mismatch, started: false });
         emit({ type: "owner-mismatch", requestedOwner: ownerId, waiting: mismatch.waiting, conflicts: mismatch.conflicts });
         return { ownerMismatch: mismatch };
@@ -555,6 +529,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
     // changes after it follow in order.
     if (!isPauseReason(current.gate.state())) return;
     current.gate.open();
+    patchStatus(status, { accountRefused: null });
   }
 
   /** Stores one change in the outbox and runs `apply` against the collections now. `options.deviceAt` is the time the person
@@ -728,7 +703,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
     if (only !== undefined && targets.length === 0) throw new Error(`no waiting change with id ${only}`);
     const heldList: HeldConflict[] = only !== undefined ? [] : current.mode === "running" ? holds.list() : await conflictsOrFail().conflicts.list();
     const waiting = targets.map((tx) => changeRecordOf(current.ctx, tx));
-    const plan = planDiscard({ waiting, conflicts: heldList, reason, at: new Date().toISOString() });
+    const plan = planDiscard({ ownerId: current.ownerId, waiting, conflicts: heldList, reason, at: new Date().toISOString() });
 
     for (const tx of targets) {
       abandoned.add(tx.id);
@@ -740,7 +715,10 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
       else await conflictsOrFail().conflicts.remove(conflict.id);
     }
     await discarded.record(plan.entries);
-    if (only === undefined && isPauseReason(current.gate.state())) current.gate.open();
+    if (only === undefined && isPauseReason(current.gate.state())) {
+      current.gate.open();
+      patchStatus(status, { accountRefused: null });
+    }
     if (current.mode === "running") {
       for (const collection of plan.collections) refresher.touch(collection);
       patchStatus(status, { conflictCount: holds.list().length });

@@ -19,9 +19,12 @@ export type PendingChange = {
 export const OUTBOX_TRANSACTION_PREFIX = "tx:";
 
 /** A change that will not be sent: the server refused it, or the app discarded it. `changes` and `modified` keep the values the
- *  change had, so the app can offer "copy my values". A discarded change without values (from a kit that stored none) has nulls. */
+ *  change had, so the app can offer "copy my values". A discarded change without values (from a kit that stored none) has nulls.
+ *  `ownerId` is the owner the change belonged to; the list shows an entry only to that owner. An entry written by an older version
+ *  has no owner (read as `null`), and is never shown. */
 export type DiscardedChange = {
   id: string;
+  ownerId: string | null;
   description: string;
   reason: string;
   discardedAt: string;
@@ -60,14 +63,41 @@ export function pendingRowKeys<N extends string>(
   return result;
 }
 
-/** Adds a batch to the newest-first list. Keeps the newest `limit` entries, or the whole batch when the batch is larger, and
- *  returns the entries evicted by the trim so the store can drop them. Pure. */
+/** The owner an entry belongs to, or null for an entry written before owners were recorded. */
+export function ownerKeyOf(entry: DiscardedChange): string | null {
+  return typeof entry.ownerId === "string" ? entry.ownerId : null;
+}
+
+/** Adds a batch to the newest-first list. Each owner keeps its newest `limit` entries, or its whole batch when the batch is larger,
+ *  counted per owner, so one owner's refusals never push out another's. Entries of owners not in the batch are untouched. Returns
+ *  the entries evicted by the trim so the store can drop them. Pure. */
 export function prependDiscarded(
   list: readonly DiscardedChange[],
   batch: readonly DiscardedChange[],
   limit: number,
 ): { kept: DiscardedChange[]; evicted: DiscardedChange[] } {
   const merged = [...batch, ...list];
-  const keep = Math.max(limit, batch.length);
-  return { kept: merged.slice(0, keep), evicted: merged.slice(keep) };
+  const batchCounts = new Map<string | null, number>();
+  for (const entry of batch) {
+    const key = ownerKeyOf(entry);
+    const prior = batchCounts.get(key);
+    batchCounts.set(key, prior === undefined ? 1 : prior + 1);
+  }
+  const keptCounts = new Map<string | null, number>();
+  const kept: DiscardedChange[] = [];
+  const evicted: DiscardedChange[] = [];
+  for (const entry of merged) {
+    const key = ownerKeyOf(entry);
+    const batchCount = batchCounts.get(key);
+    if (batchCount === undefined) {
+      kept.push(entry);
+      continue;
+    }
+    const priorKept = keptCounts.get(key);
+    const seen = priorKept === undefined ? 0 : priorKept;
+    keptCounts.set(key, seen + 1);
+    if (seen < Math.max(limit, batchCount)) kept.push(entry);
+    else evicted.push(entry);
+  }
+  return { kept, evicted };
 }

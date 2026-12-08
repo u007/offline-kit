@@ -275,7 +275,7 @@ async function signOutInstead() {
 
 `kit.collections` stays null during the decision. Show the decision screen before any list. The waiting changes are not
 offered to the screens; if the user needs their values, the discarded list keeps them after `discardWaiting`
-(`kit.outbox.snapshot().discarded`, "copy my values").
+(`kit.outbox.snapshot().discarded`, "copy my values"). The list holds this owner's entries only.
 
 ## Deactivated account
 
@@ -345,6 +345,7 @@ const status = useOfflineStatus(kit);
 //            collection, rowKey, type, changes, modified (null for an entry without values).
 // status: { serverReachable, pendingCount, lastSyncAt, started, conflictCount,
 //           paused: "session-expired" | "account-refused" | null,
+//           accountRefused: string | null (the server's reason, with the "account-refused" pause),
 //           ownerMismatch: { waiting, conflicts } | null,
 //           collections: { [name]: { lastLoadedAt: string | null } } }
 ```

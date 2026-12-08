@@ -34,6 +34,8 @@ async function fakeContext(overrides: Partial<OutboxContext> = {}) {
     setLastSyncAt: vi.fn(),
     isSessionExpired: (err) => err instanceof Error && err.message === "Not signed in.",
     isAccountRefused: () => null,
+    setAccountRefused: vi.fn(),
+    ownerId: "owner-1",
     onSessionExpired: vi.fn(),
     gate: createSendGate(() => undefined),
     isAbandoned: () => false,

@@ -3,10 +3,11 @@
  * conflicts, never in localStorage, because the values can be large.
  *
  * The list is cached in memory so the status snapshot can read it synchronously. Writes update the cache at once and then the
- * store; `record` resolves when the store has the entries. A batch larger than the limit is kept whole: a discard must never
- * drop a change the user needs to see. Attached on start(); detached when the kit stops. */
+ * store; `record` resolves when the store has the entries. The limit is counted per owner, and a batch larger than the limit is
+ * kept whole: a discard must never drop a change the user needs to see. Each owner sees only its own entries (readFor). Attached
+ * on start(); detached when the kit stops. */
 import { createStore, type Store } from "./store";
-import { prependDiscarded, type DiscardedChange } from "./outbox-model";
+import { ownerKeyOf, prependDiscarded, type DiscardedChange } from "./outbox-model";
 
 /** The durable side. The IndexedDB implementation is in conflict-store.ts; the tests use memoryDiscardedStore(). */
 export type DiscardedStore = {
@@ -20,9 +21,11 @@ export type DiscardedList = {
   /** Loads the stored entries into the cache. Call once per start, before anything is recorded. */
   attach(store: DiscardedStore): Promise<void>;
   detach(): void;
-  /** The cached entries, newest first. Empty until attach() has run. */
+  /** Every cached entry, of every owner, newest first. Empty until attach() has run. The app never sees this: see readFor(). */
   read(): DiscardedChange[];
-  /** Adds entries (a batch keeps its order). Keeps the newest `limit` entries, or the whole batch when it is larger. */
+  /** The cached entries that belong to `ownerId`, newest first. Entries with no recorded owner match no owner. */
+  readFor(ownerId: string): DiscardedChange[];
+  /** Adds entries (a batch keeps its order). Each owner keeps its newest `limit` entries, or the batch when it is larger. */
   record(entries: readonly DiscardedChange[]): Promise<void>;
   /** Removes every entry. */
   clear(): Promise<void>;
@@ -48,6 +51,7 @@ export function createDiscardedList(limit: number): DiscardedList {
       cache.set([]);
     },
     read: () => cache.get(),
+    readFor: (ownerId) => cache.get().filter((entry) => ownerKeyOf(entry) === ownerId),
     async record(entries) {
       const target = connected();
       if (entries.length === 0) return;

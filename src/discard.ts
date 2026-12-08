@@ -7,6 +7,8 @@ import { discardedEntryOf } from "./outbox";
 import type { DiscardedChange } from "./outbox-model";
 
 export type DiscardInput = {
+  /** The owner the discarded changes belonged to. */
+  ownerId: string;
   waiting: readonly ChangeRecord[];
   conflicts: readonly HeldConflict[];
   reason: string;
@@ -25,7 +27,7 @@ export function planDiscard(input: DiscardInput): DiscardPlan {
   const entries: DiscardedChange[] = [];
   const collections = new Set<string>();
   for (const change of input.waiting) {
-    entries.push(discardedEntryOf(change, input.reason, input.at));
+    entries.push(discardedEntryOf(change, input.reason, input.at, input.ownerId));
     collections.add(change.collection);
   }
   for (const conflict of input.conflicts) {
@@ -44,6 +46,7 @@ export function planDiscard(input: DiscardInput): DiscardPlan {
           },
           input.reason,
           input.at,
+          input.ownerId,
         ),
       );
       collections.add(step.collection);

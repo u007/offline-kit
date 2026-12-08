@@ -40,6 +40,7 @@ describe("sortOutbox", () => {
 describe("prependDiscarded", () => {
   const entry: DiscardedChange = {
     id: "t1",
+    ownerId: "owner-1",
     description: "QR IN on WO-1",
     reason: "already scanned",
     discardedAt: "2026-11-04T01:00:00.000Z",
@@ -61,6 +62,23 @@ describe("prependDiscarded", () => {
   it("keeps a batch larger than the limit whole", () => {
     const batch = [entry, { ...entry, id: "t2" }, { ...entry, id: "t3" }];
     expect(prependDiscarded([], batch, 1).kept.map((d) => d.id)).toEqual(["t1", "t2", "t3"]);
+  });
+
+  it("counts the limit per owner, and leaves the entries of other owners and of no owner alone", () => {
+    const own = (id: string, ownerId: string | null): DiscardedChange => ({ ...entry, id, ownerId });
+    const legacy: DiscardedChange = { ...entry, id: "legacy", ownerId: undefined as unknown as null };
+    const list = [own("a-old", "owner-a"), own("b-old", "owner-b"), legacy];
+    const result = prependDiscarded(list, [own("a-new", "owner-a")], 1);
+    expect(result.kept.map((d) => d.id)).toEqual(["a-new", "b-old", "legacy"]);
+    expect(result.evicted.map((d) => d.id)).toEqual(["a-old"]);
+  });
+
+  it("keeps a batch larger than the limit whole for its own owner", () => {
+    const own = (id: string): DiscardedChange => ({ ...entry, id, ownerId: "owner-a" });
+    const other = { ...entry, id: "b-1", ownerId: "owner-b" };
+    const result = prependDiscarded([other], [own("a-1"), own("a-2"), own("a-3")], 1);
+    expect(result.kept.map((d) => d.id)).toEqual(["a-1", "a-2", "a-3", "b-1"]);
+    expect(result.evicted).toEqual([]);
   });
 });
 

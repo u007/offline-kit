@@ -100,6 +100,8 @@ async function harness(sendWo: (params: SendCall) => Promise<{ version: RowVersi
     setLastSyncAt: vi.fn(),
     isSessionExpired: () => false,
     isAccountRefused: () => null,
+    setAccountRefused: vi.fn(),
+    ownerId: "owner-1",
     onSessionExpired: vi.fn(),
     gate: createSendGate(() => undefined),
     isAbandoned: () => false,

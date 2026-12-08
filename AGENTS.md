@@ -25,7 +25,8 @@ Each rule is a check you can make by reading the diff.
    the server. Never import the core or React entry on the server.
 8. Choose the clear before the server sign-out. With nothing waiting (`status.pendingCount === 0` and no held conflicts), call
    `await kit.clearLocalData()`. With changes waiting, call `await kit.clearReadCopy()` and keep them. Call
-   `kit.discardWaiting(reason)` and then `clearLocalData()` only when the user has chosen "discard unsynced changes". Never call
+   `kit.discardWaiting(reason)` and then `clearLocalData()` only when the user has chosen "discard unsynced changes". On a page
+   where no kit is running (a sign-in page), `clearOfflineData(appId)` is the same removal, keyed by the app id. Never call
    `clearLocalData()` on an ordinary sign-out with changes waiting. Call `kit.announceSignedOut()` after the server sign-out
    succeeds.
 9. Never add a passphrase to the bundle and call it encryption. A key that ships in the bundle protects nothing. Pass
@@ -47,7 +48,7 @@ Each rule is a check you can make by reading the diff.
 19. Pass the stable owner id to `start({ ownerId })` (the user, or the user and tenant): `OfflineProvider` takes `ownerId`. Never
     pass a different owner for the same device without first handling `ownerMismatch`. Never guess an owner.
 20. Handle `owner-mismatch` (show the decision before any list), `queue-failed` (tell the user the change was not saved, and
-    read `quota`), `account-refused` (show the reason; the kit does not discard) and `session-expired` (after sign-in, call
+    read `quota`), `account-refused` (show `status.accountRefused`; the kit does not discard) and `session-expired` (after sign-in, call
     `kit.resume()`). Do not call `resume()` after an account refusal unless the account can sync again.
 21. Do not drop the promise from `queueChange`: it rejects when the change cannot be saved. A rejection is not a reason to
     retry the change; the kit has rolled it back.

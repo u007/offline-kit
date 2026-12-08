@@ -10,6 +10,7 @@ export type WipeMessage = "wipe" | "signed-out";
 
 export type WipeChannel = {
   post(message: WipeMessage): void;
+  close(): void;
 };
 
 export function openWipeChannel(name: string, onMessage: (message: WipeMessage) => void): WipeChannel {
@@ -21,7 +22,7 @@ export function openWipeChannel(name: string, onMessage: (message: WipeMessage) 
       console.warn("ignored an unknown message on the offline wipe channel", { channel: name, data: event.data });
     }
   };
-  return { post: (message) => channel.postMessage(message) };
+  return { post: (message) => channel.postMessage(message), close: () => channel.close() };
 }
 
 /** How long a wipe waits for another tab to release the outbox database before it reports failure. */

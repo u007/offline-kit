@@ -221,7 +221,7 @@ The server reports a conflict by throwing `ConflictError` (`@mercstudio/offline-
 | The server refuses a versioned change because the row moved on, was deleted or is locked | The change is held as a conflict (see "Conflicts"). It is not discarded. |
 | The server refuses the change (a thrown error that is not a network failure, a transient failure, the session error, the account refusal or a conflict) | The change is removed from the outbox, kept in the discarded list with the reason, and reported as a `discarded` event. Replay continues. |
 | The server reports no valid session | The change is kept, unsent. The kit pauses (`status.paused === "session-expired"`), emits `session-expired` once and runs `onSessionExpired`. Sign in again, then call `kit.resume()`. |
-| The server says the account can no longer sync (`isAccountRefused`) | The changes are kept, unsent. The kit pauses (`"account-refused"`) and emits `account-refused`. Call `kit.discardWaiting(reason)` to discard them with their values. |
+| The server says the account can no longer sync (`isAccountRefused`) | The changes are kept, unsent. The kit pauses (`"account-refused"`), emits `account-refused` and sets `status.accountRefused` to the reason. Call `kit.discardWaiting(reason)` to discard them with their values; `resume()` is for an account that can sync again. |
 | A change cannot be saved on the device (for example the storage is full) | Nothing is dropped. The optimistic change is rolled back, a `queue-failed` event is emitted (with `quota` set for a full device), and `queueChange()` rejects. |
 | Waiting changes belong to another owner (a different account, or none recorded) | `start({ ownerId })` resolves with `ownerMismatch`. Nothing is sent or shown until `kit.discardWaiting(reason)` or a sign-out. |
 | The device storage cannot be opened | `start()` rejects and a `start-failed` event is emitted. The collections stay null. |
@@ -253,6 +253,9 @@ and let both steps run even when one fails.
 - **Changes waiting:** `kit.clearReadCopy()` removes the read copy and keeps the outbox, the held conflicts, the discarded
   list and the owner. The same owner's changes replay on their next sign-in. Another owner gets the decision screen.
 - **Changes waiting and the user chooses to discard:** `kit.discardWaiting(reason)`, then `clearLocalData()`.
+- **No kit running (a sign-in page):** `clearOfflineData(appId)` removes the same stores as `clearLocalData()`, for the app
+  id, without a kit instance. It names each store that could not be cleared, as `clearLocalData()` does. Use it only with
+  nothing waiting: it deletes the outbox.
 
 ```ts
 async function signOut() {
@@ -304,7 +307,9 @@ What is stored on the device, unencrypted unless you say otherwise:
   `<appId>-conflicts`. These can be large.
 - The row versions: the server version of each versioned row the device has, in localStorage `<appId>.rowVersions`.
 - The discarded list: refused and discarded changes, with their reasons and their values (so the user can copy them), in
-  IndexedDB `<appId>-conflicts`, store `discarded`. The newest 50 are kept; a discard batch larger than that is kept whole.
+  IndexedDB `<appId>-conflicts`, store `discarded`. Each entry records its owner, and `outbox.snapshot().discarded` shows only
+  the entries of the owner the kit started for. The newest 50 per owner are kept (`discardedLimit`); a discard batch larger
+  than that is kept whole. An entry written by an older version has no owner and is never shown.
 - The owner of the waiting data: the `ownerId` of the last start, in localStorage `<appId>.owner`.
 - The outbox: the queued changes, in IndexedDB `<appId>-outbox`.
 - The remembered account: in localStorage `<appId>.lastAccount`. It is an identity hint and grants no server access.
@@ -334,7 +339,8 @@ page, so it protects nothing. The persisted collections are not encrypted by the
   otherwise reopened with the partial changes removed. A save that fails in the same session asks for a page reload.
 - **One mutation per offline transaction.** The kit refuses a transaction with more than one change.
 - **Storage quota.** The kit does not trim anything to make room. A full quota shows up as `start-failed` or as a
-  `queue-failed` event with `quota: true`. Read `storageEstimate()` to show how full the device is.
+  `queue-failed` event with `quota: true`. Read `storageEstimate()` to show how full the device is. `isQuotaError(err)` is
+  the same full-device check the kit uses, exported for an app's own storage writes.
 - **A discard does not recall a request already on the wire.** The server may apply a change that was discarded while its
   request was in flight. It is then listed as discarded.
 - **Release-candidate dependencies.** TanStack DB is a release candidate. Upgrading any pinned package means re-running

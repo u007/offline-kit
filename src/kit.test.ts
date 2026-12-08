@@ -66,6 +66,11 @@ describe("createOfflineKit configuration", () => {
       expect.objectContaining({ serverReachable: true, pendingCount: 0, lastSyncAt: null, started: false, conflictCount: 0, paused: null }),
     );
   });
+
+  it("reports no account refusal before any start", () => {
+    const kit = createOfflineKit(baseConfig());
+    expect(kit.status.get().accountRefused).toBeNull();
+  });
 });
 
 describe("snapshots before start", () => {

@@ -67,6 +67,10 @@ export type OutboxContext = {
   isSessionExpired(err: unknown): boolean;
   /** The app's reason when a refused change means the account can no longer sync (for example "account deactivated"), or null. */
   isAccountRefused(err: unknown): string | null;
+  /** Records the account-refused reason for status (null clears it). Called before the gate closes on a refusal. */
+  setAccountRefused(reason: string | null): void;
+  /** The owner this executor session belongs to. Every change discarded here is recorded for this owner. */
+  ownerId: string;
   /** Called when a send finds the session expired. The kit has already paused; the app signs in and calls resume(). */
   onSessionExpired(): void;
   /** Holds sends. A send that finds the gate closed waits here and is sent again when it opens. */
@@ -104,10 +108,11 @@ export type ConflictHandling = {
   hold(info: ConflictInfo): Promise<void>;
 };
 
-/** Records a refused change: the list keeps its values, so the app can offer "copy my values". */
-export function discardedEntryOf(record: ChangeRecord, reason: string, at: string): DiscardedChange {
+/** Records a refused change: the list keeps its values, so the app can offer "copy my values". The entry belongs to `ownerId`. */
+export function discardedEntryOf(record: ChangeRecord, reason: string, at: string, ownerId: string): DiscardedChange {
   return {
     id: record.id,
+    ownerId,
     description: record.description,
     reason,
     discardedAt: at,
@@ -188,6 +193,7 @@ export async function sendChange(
       }
       const refused = ctx.isAccountRefused(err);
       if (refused !== null) {
+        ctx.setAccountRefused(refused);
         ctx.emit({ type: "account-refused", reason: refused });
         await holdAt(ctx, "account-refused", record.description);
         continue;
@@ -199,7 +205,7 @@ export async function sendChange(
       }
       if (ctx.isRetryable === undefined && defaultIsRetryable(err)) throw transientFailure(record, reason);
       console.warn("offline change refused by server", { change: record.description, error: reason });
-      await ctx.discarded.record([discardedEntryOf(record, reason, new Date().toISOString())]);
+      await ctx.discarded.record([discardedEntryOf(record, reason, new Date().toISOString(), ctx.ownerId)]);
       ctx.emit({ type: "discarded", description: record.description, reason });
       throw new NonRetriableError(reason);
     }
@@ -405,5 +411,5 @@ export function toPendingChange(ctx: OutboxContext, tx: OfflineTransaction): Pen
 export async function publishOutbox(ctx: OutboxContext, executor: OfflineExecutor): Promise<void> {
   const stored = await executor.peekOutbox();
   const pending = sortOutbox(stored.map((tx) => toPendingChange(ctx, tx)));
-  ctx.snapshot.set({ pending, discarded: ctx.discarded.read() });
+  ctx.snapshot.set({ pending, discarded: ctx.discarded.readFor(ctx.ownerId) });
 }

@@ -48,6 +48,7 @@ const conflictWithSteps = (id: string, stepIds: string[]): HeldConflict => ({
 describe("planDiscard", () => {
   it("lists every waiting change and every held change with the reason and its values", () => {
     const plan = planDiscard({
+      ownerId: "owner-1",
       waiting: [waitingChange("WO-1"), waitingChange("WO-2")],
       conflicts: [conflictWithSteps("c-1", ["c-1", "c-2"])],
       reason: "account deactivated",
@@ -62,6 +63,7 @@ describe("planDiscard", () => {
 
   it("names each collection it touches once", () => {
     const plan = planDiscard({
+      ownerId: "owner-1",
       waiting: [waitingChange("WO-1"), waitingChange("WO-2", "attendance")],
       conflicts: [conflictWithSteps("c-1", ["c-1"])],
       reason: "discarded",
@@ -71,7 +73,7 @@ describe("planDiscard", () => {
   });
 
   it("discards nothing when nothing is waiting", () => {
-    expect(planDiscard({ waiting: [], conflicts: [], reason: "x", at })).toEqual({
+    expect(planDiscard({ ownerId: "owner-1", waiting: [], conflicts: [], reason: "x", at })).toEqual({
       entries: [],
       collections: [],
       waitingCount: 0,

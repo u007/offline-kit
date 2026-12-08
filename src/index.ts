@@ -12,6 +12,8 @@ export { CONFLICT_CODE, conflictFromPayload } from "./conflict-payload";
 export type { ConflictPayload } from "./conflict-payload";
 export { isNetworkFailure, loadOrOffline } from "./network";
 export type { Loaded } from "./network";
+export { clearOfflineData } from "./local-data";
+export { isQuotaError } from "./storage-error";
 export { newChangeStamp } from "./stamp";
 export type { ChangeStamp } from "./stamp";
 export { registerServiceWorker } from "./service-worker";

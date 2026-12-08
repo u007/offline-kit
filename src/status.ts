@@ -18,6 +18,9 @@ export type OfflineStatus = {
   /** Why sends are held, or null. "session-expired": sign in again and call resume(). "account-refused": the app decides what to
    *  discard, then calls discardWaiting() or resume(). */
   paused: PauseReason | null;
+  /** The reason the server gave when it said this account can no longer sync (from `isAccountRefused`), or null. Set with the
+   *  "account-refused" pause; cleared when the sends resume, when the waiting changes are discarded, and on start(). */
+  accountRefused: string | null;
   /** Set when start() found waiting changes or held conflicts that belong to another owner. Nothing is sent until they are
    *  discarded or the user signs out. Null otherwise. */
   ownerMismatch: { waiting: number; conflicts: number } | null;
@@ -35,6 +38,7 @@ export function initialStatus(collectionNames: readonly string[]): OfflineStatus
     started: false,
     conflictCount: 0,
     paused: null,
+    accountRefused: null,
     ownerMismatch: null,
     collections,
   };

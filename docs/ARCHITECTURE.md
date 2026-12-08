@@ -39,7 +39,8 @@ This is how the kit moves data between the server, the page and the device. The 
 | `row-versions.ts` | The device's server version per versioned row, kept in localStorage, with a sequence guard on refreshes. |
 | `outbox-model.ts` | Pure: replay order, per-row markers, the discarded-change type and the trim rule. |
 | `outbox-storage.ts` | The IndexedDB store for the outbox. Closable, optionally encrypted. |
-| `discarded-list.ts` | The discarded-change list: an in-memory cache over the `discarded` store in IndexedDB. Keeps each change's values. |
+| `discarded-list.ts` | The discarded-change list: an in-memory cache over the `discarded` store in IndexedDB. Keeps each change's values and its owner. |
+| `local-data.ts` | The removal lists shared by `clearLocalData()`, `clearReadCopy()` and `clearOfflineData(appId)`. |
 | `discard.ts` | Pure: the discard plan (which changes and conflicts go, and the entries that keep their values). |
 | `queue-failure.ts` | Pure: the `queue-failed` event, with the quota flag. |
 | `pause.ts` | Pure: the send gate (`open`, `starting`, `session-expired`, `account-refused`). |
@@ -209,8 +210,9 @@ they cannot reach the server.
 
 `discardWaiting(reason)` and `outbox.discard(id, reason)` remove changes from the outbox and roll back their optimistic
 rows. Each removed change is recorded in the discarded list with its values, and a held conflict contributes one entry per
-change it holds (`discard.ts`). The list keeps the newest `discardedLimit` entries, but a batch larger than the limit is kept
-whole, so no refused change is dropped. A change whose request is already on the wire when it is discarded is not
+change it holds (`discard.ts`). Each entry records its owner; the snapshot shows the started owner's entries only. The list keeps
+the newest `discardedLimit` entries per owner, but a batch larger than the limit is kept whole, so no refused change is dropped.
+Entries with no recorded owner (written by an older version) are never shown. A change whose request is already on the wire when it is discarded is not
 recalled: the server may apply it, and it is then listed as discarded.
 
 ### Sign-out
@@ -221,8 +223,10 @@ Two paths, chosen by the app (see `RECIPES.md`):
   copy, stops sync and posts `wipe` to the other tabs. Use it when changes are waiting and the same owner may sign in again.
 - `kit.clearLocalData()` removes everything, including the owner record. Use it when nothing is waiting, on tenant switch,
   and when the user has chosen "discard unsynced changes".
+- `clearOfflineData(appId)` removes the same stores with no kit running, for a sign-in page.
 
-`clearLocalData()` runs these steps, in order. It attempts every step even when an earlier one fails:
+`clearLocalData()` runs these steps, in order (`local-data.ts`). `clearOfflineData(appId)`, for a page with no kit, runs steps 3, 5 to 8
+with no kit state, and no connection step. It attempts every step even when an earlier one fails:
 
 1. Wait for a `start()` in progress to settle, so there is nothing half-open.
 2. Stop the executor, retire the outbox connection, close the conflict database, clear the crypto cache, remove the React

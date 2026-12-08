@@ -35,6 +35,7 @@ describe("patchStatus", () => {
       started: false,
       conflictCount: 0,
       paused: null,
+      accountRefused: null,
       ownerMismatch: null,
       collections: { rows: { lastLoadedAt: null } },
     });
