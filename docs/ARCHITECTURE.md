@@ -223,6 +223,8 @@ Two paths, chosen by the app (see `RECIPES.md`):
   copy, stops sync and posts `wipe` to the other tabs. Use it when changes are waiting and the same owner may sign in again.
 - `kit.clearLocalData()` removes everything, including the owner record. Use it when nothing is waiting, on tenant switch,
   and when the user has chosen "discard unsynced changes".
+- It throws while an owner mismatch is open (`status.ownerMismatch !== null`), because `pendingCount` is 0 there even though
+  another owner's changes are still on the device.
 - `clearOfflineData(appId)` removes the same stores with no kit running, for a sign-in page.
 
 `clearLocalData()` runs these steps, in order (`local-data.ts`). `clearOfflineData(appId)`, for a page with no kit, runs steps 3, 5 to 8

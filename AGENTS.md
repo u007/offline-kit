@@ -23,7 +23,7 @@ Each rule is a check you can make by reading the diff.
 6. Handle `kit.collections === null` before reading a collection. Hooks return null until `start()` has finished.
 7. Import the core and React entries only in browser code, after mount. Import `@mercstudio/offline-kit/server` only on
    the server. Never import the core or React entry on the server.
-8. Choose the clear before the server sign-out. With nothing waiting (`status.pendingCount === 0` and no held conflicts), call
+8. Choose the clear before the server sign-out. With nothing waiting (`status.pendingCount === 0` and no held conflicts and `status.ownerMismatch === null`), call
    `await kit.clearLocalData()`. With changes waiting, call `await kit.clearReadCopy()` and keep them. Call
    `kit.discardWaiting(reason)` and then `clearLocalData()` only when the user has chosen "discard unsynced changes". On a page
    where no kit is running (a sign-in page), `clearOfflineData(appId)` is the same removal, keyed by the app id. Never call

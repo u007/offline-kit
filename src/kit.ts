@@ -143,7 +143,7 @@ export type OfflineKit<C extends CollectionMap, M extends MutationMap<C>> = {
   };
   /** Removes every local store: the outbox, the held conflicts, the discarded list, the persisted collections, the page cache, the
    *  remembered account and the owner record. Call it on a sign-out where nothing is waiting, on tenant switch, and when the user
-   *  has chosen to discard. Call it before the server sign-out. Without a running kit (a sign-in page), use clearOfflineData(appId). */
+   *  has chosen to discard. Call it before the server sign-out. Without a running kit (a sign-in page), use clearOfflineData(appId). It throws while an owner mismatch is open, since `pendingCount` is 0 there even though another owner's changes are still on the device. */
   clearLocalData(): Promise<void>;
   /** Tells the other tabs of this origin that the session is gone. Call after the server sign-out succeeds. */
   announceSignedOut(): void;
@@ -319,6 +319,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
     holds.detach();
     closeConflictDatabase();
     snapshot.set({ pending: [], discarded: [] });
+    discarded.detach();
     patchStatus(status, { started: false, paused: null, accountRefused: null, ownerMismatch: null });
   }
 
@@ -373,6 +374,9 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
   }
 
   async function clearLocalData(): Promise<void> {
+    if (status.get().ownerMismatch !== null) {
+      throw new Error("clearLocalData() cannot run while an owner mismatch is open: discard the waiting changes or sign out first");
+    }
     if (starting !== null) {
       await starting.catch((err: unknown) => {
         console.warn("offline sync failed to start; wiping what it opened", { error: errorText(err) });
@@ -489,7 +493,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
         const mismatch = { waiting: decision.waiting, conflicts: decision.conflicts };
         // Only this owner's discarded changes: the other owner's waiting changes stay hidden until the decision.
         snapshot.set({ pending: [], discarded: discarded.readFor(ownerId) });
-        patchStatus(status, { ownerMismatch: mismatch, started: false });
+        patchStatus(status, { ownerMismatch: mismatch, started: false, pendingCount: 0, conflictCount: 0 });
         emit({ type: "owner-mismatch", requestedOwner: ownerId, waiting: mismatch.waiting, conflicts: mismatch.conflicts });
         return { ownerMismatch: mismatch };
       }

@@ -249,7 +249,7 @@ default rule, and finally refusal. `docs/ARCHITECTURE.md` has the full table and
 Sign-out has two paths, chosen by whether changes are waiting. Remove the local data before the server session is revoked,
 and let both steps run even when one fails.
 
-- **Nothing waiting:** `kit.clearLocalData()` removes everything.
+- **Nothing waiting:** `kit.clearLocalData()` removes everything. (Also requires `status.ownerMismatch === null`: during an owner mismatch `pendingCount` is 0 while another owner's changes are still on the device.)
 - **Changes waiting:** `kit.clearReadCopy()` removes the read copy and keeps the outbox, the held conflicts, the discarded
   list and the owner. The same owner's changes replay on their next sign-in. Another owner gets the decision screen.
 - **Changes waiting and the user chooses to discard:** `kit.discardWaiting(reason)`, then `clearLocalData()`.

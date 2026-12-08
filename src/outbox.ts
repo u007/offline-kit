@@ -205,7 +205,12 @@ export async function sendChange(
       }
       if (ctx.isRetryable === undefined && defaultIsRetryable(err)) throw transientFailure(record, reason);
       console.warn("offline change refused by server", { change: record.description, error: reason });
-      await ctx.discarded.record([discardedEntryOf(record, reason, new Date().toISOString(), ctx.ownerId)]);
+      try {
+        await ctx.discarded.record([discardedEntryOf(record, reason, new Date().toISOString(), ctx.ownerId)]);
+      } catch (err) {
+        // Detached by a concurrent stopSync(): recording is a no-op there. Any other failure (e.g. quota) is logged; the refusal is still reported as discarded.
+        console.error("could not record a refused change in the discarded list", { change: record.description, error: errorText(err) });
+      }
       ctx.emit({ type: "discarded", description: record.description, reason });
       throw new NonRetriableError(reason);
     }

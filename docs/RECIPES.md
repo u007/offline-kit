@@ -210,7 +210,7 @@ async function signOutDiscardingChanges(reason = "discarded by the user at sign-
 
 Every path runs the server sign-out even when a store could not be cleared. The error names the store, so the user can close
 other tabs and try again. Never call `clearLocalData()` on an ordinary sign-out with changes waiting: that discards them
-without the user's choice.
+without the user's choice. It also throws while an owner mismatch is open (`status.ownerMismatch !== null`), because `pendingCount` is 0 there even though another owner's changes are still on the device.
 
 ## Retry transient server failures
 
