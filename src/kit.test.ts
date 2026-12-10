@@ -89,6 +89,22 @@ describe("queueChange before start", () => {
   });
 });
 
+describe("refreshCollection before start", () => {
+  it("does nothing and throws nothing for a registered or unknown name", async () => {
+    vi.useFakeTimers();
+    try {
+      const kit = createOfflineKit(baseConfig());
+      expect(() => kit.refreshCollection("workOrders")).not.toThrow();
+      expect(() => kit.refreshCollection("nope" as "workOrders")).not.toThrow();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(kit.status.get().serverReachable).toBe(true);
+      expect(kit.collections).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("pendingRowKeys", () => {
   it("returns an empty set for every registered collection when nothing is queued", () => {
     const kit = createOfflineKit(baseConfig());

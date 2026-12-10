@@ -230,6 +230,18 @@ The library never caps its retries. A change waiting for a server that stays dow
 minute, and is never dropped. While it waits, it shows as `retrying` in the outbox, with the server's message as `lastError`.
 `kit.resume()` is for sessions and accounts only; a transient failure needs no call.
 
+`status.serverReachable` changes only when a collection's server read runs, so a screen that stays open through a dropped
+connection keeps the last value. `kit.refreshCollection(name)` reloads a collection now, through the same debounced refresh a
+synced change uses (about 200 ms). It re-runs the read only while a screen is reading that collection, and does nothing before
+`start()` has finished. Call it from the browser's connection events so the status follows the real connection:
+
+```ts
+const refreshWorkOrders = () => kit.refreshCollection("workOrders");
+window.addEventListener("online", refreshWorkOrders);
+window.addEventListener("offline", refreshWorkOrders);
+// kit.status.get().serverReachable is now false while the server cannot be reached, and true again after a reload.
+```
+
 Changes replay in order, so a change that is retrying holds back every change queued after it, as an unreachable server
 already does. A server that answers 500 for one change forever stops the whole outbox; the status shows `retrying` and the
 server's message. Return a 4xx for a refusal, and reserve 5xx for failures that may pass.

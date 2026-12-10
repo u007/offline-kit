@@ -355,6 +355,9 @@ the saved data is. Show `paused` as a notice with its action (sign in, or the di
 as lists. Do not offer to retry a discarded change: the server refused it, and sending it again yields the same refusal.
 Offer "copy my values" from a discarded entry's `modified` (or `changes`) instead.
 
+Call `kit.refreshCollection(name)` from the browser's `online` and `offline` events so the banner follows the real connection
+(see the README, "Failure handling").
+
 ## Switch tenant
 
 Start the new tenant with its own owner id (`${user.id}:${tenant.id}`). If the previous tenant has changes waiting, `start()`
