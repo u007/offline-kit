@@ -88,6 +88,9 @@ describe("refreshCollection on a running kit", () => {
       localStorage: storage,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
+      // The executor's leader election schedules its election and heartbeat through window.
+      setTimeout: globalThis.setTimeout,
+      setInterval: globalThis.setInterval,
     });
     vi.stubGlobal("document", { addEventListener: () => undefined, removeEventListener: () => undefined });
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
