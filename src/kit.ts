@@ -141,6 +141,11 @@ export type OfflineKit<C extends CollectionMap, M extends MutationMap<C>> = {
     get(): OfflineStatus;
     subscribe(listener: () => void): () => void;
   };
+  /** Asks the kit to reload `name` from the server now, through the same debounced refresh a synced change uses (about 200 ms,
+   *  one reload per burst). The reload sets `status.serverReachable`: true when the server answers, false on a network failure,
+   *  with the saved rows kept. It re-runs the collection's server read only while a screen is reading that collection. Before
+   *  start() has finished, or for a name no collection has, it does nothing. */
+  refreshCollection(name: keyof C & string): void;
   /** Removes every local store: the outbox, the held conflicts, the discarded list, the persisted collections, the page cache, the
    *  remembered account and the owner record. Call it on a sign-out where nothing is waiting, on tenant switch, and when the user
    *  has chosen to discard. Call it before the server sign-out. Without a running kit (a sign-in page), use clearOfflineData(appId). It throws while an owner mismatch is open, since `pendingCount` is 0 there even though another owner's changes are still on the device. */
@@ -791,6 +796,7 @@ export function createOfflineKit<C extends CollectionMap, M extends MutationMap<
       get: status.get,
       subscribe: status.subscribe,
     },
+    refreshCollection: (name) => refresher.touch(name),
     clearLocalData,
     announceSignedOut: () => wipeChannelOf().post("signed-out"),
     storageEstimate: estimateStorage,
